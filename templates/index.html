@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetOps Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Infrastructure operations dashboard</p>
+        <h1>NetOps Monitor</h1>
+        <p class="subtitle">Publicly test HTTP, TCP and DNS endpoints without relying on restricted ICMP ping.</p>
+      </div>
+      <form method="post" action="{{ url_for('run_all_checks') }}">
+        <button class="button primary" type="submit">Run all checks</button>
+      </form>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <section class="stats">
+      <article><strong>{{ totals.all }}</strong><span>Total monitors</span></article>
+      <article><strong>{{ totals.online }}</strong><span>Online</span></article>
+      <article><strong>{{ totals.offline }}</strong><span>Offline</span></article>
+      <article><strong>{{ totals.pending }}</strong><span>Pending</span></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading">
+        <div><p class="eyebrow">Create a monitor</p><h2>Add endpoint</h2></div>
+        <span class="hint">Try example.com, github.com:443, or openai.com</span>
+      </div>
+      <form class="monitor-form" method="post" action="{{ url_for('create_monitor') }}">
+        <label>Name<input name="name" placeholder="Corporate website" required></label>
+        <label>Target<input name="target" placeholder="https://example.com or github.com" required></label>
+        <label>Check type
+          <select name="check_type" id="checkType">
+            <option value="http">HTTP / HTTPS</option>
+            <option value="tcp">TCP port</option>
+            <option value="dns">DNS resolution</option>
+          </select>
+        </label>
+        <label id="portLabel">Port<input name="port" id="portInput" type="number" min="1" max="65535" placeholder="443"></label>
+        <button class="button primary" type="submit">Add monitor</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><div><p class="eyebrow">Live inventory</p><h2>Monitored endpoints</h2></div><span class="hint">Checks run on demand</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Target</th><th>Type</th><th>Status</th><th>Latency</th><th>Last checked</th><th>Actions</th></tr></thead>
+          <tbody>
+          {% for monitor in monitors %}
+            <tr>
+              <td><strong>{{ monitor.name }}</strong></td>
+              <td><code>{{ monitor.target }}{% if monitor.port %}:{{ monitor.port }}{% endif %}</code></td>
+              <td><span class="type-pill">{{ monitor.check_type|upper }}</span></td>
+              <td><span class="status {{ monitor.status }}">{{ monitor.status|upper }}</span>{% if monitor.last_error %}<small>{{ monitor.last_error }}</small>{% endif %}</td>
+              <td>{% if monitor.latency_ms is not none %}{{ monitor.latency_ms }} ms{% else %}—{% endif %}</td>
+              <td>{{ monitor.last_checked_at or 'Not checked' }}</td>
+              <td class="actions">
+                <form method="post" action="{{ url_for('check_one', monitor_id=monitor.id) }}"><button class="button small" type="submit">Check</button></form>
+                <form method="post" action="{{ url_for('delete_monitor', monitor_id=monitor.id) }}" onsubmit="return confirm('Delete this monitor?')"><button class="button small danger" type="submit">Delete</button></form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="empty">No monitors yet. Add an HTTP, TCP or DNS check above.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><div><p class="eyebrow">Recent activity</p><h2>Check history</h2></div><a href="{{ url_for('api_monitors') }}">View JSON API</a></div>
+      <div class="history-grid">
+        {% for item in history %}
+          <article class="history-card">
+            <div><strong>{{ item.monitor_name }}</strong><span class="status {{ item.status }}">{{ item.status }}</span></div>
+            <p>{{ item.checked_at }}</p>
+            <p>{% if item.latency_ms is not none %}{{ item.latency_ms }} ms{% else %}No latency recorded{% endif %}</p>
+          </article>
+        {% else %}
+          <p class="empty">No check history yet.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+  <script>
+    const type = document.getElementById('checkType');
+    const portLabel = document.getElementById('portLabel');
+    const portInput = document.getElementById('portInput');
+    function syncPort() {
+      const isTcp = type.value === 'tcp';
+      portLabel.style.display = isTcp ? 'flex' : 'none';
+      portInput.required = isTcp;
+    }
+    type.addEventListener('change', syncPort);
+    syncPort();
+  </script>
+</body>
+</html>
